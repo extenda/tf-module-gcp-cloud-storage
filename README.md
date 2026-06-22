@@ -6,6 +6,7 @@ The resources/services/activations/deletions that this module will create/trigge
 
 - One or more GCS buckets
 - Zero or more IAM bindings for those buckets
+- Zero or more Pub/Sub notifications for bucket events
 
 If you only wish to create a single bucket, consider using the
 [simple bucket](modules/simple_bucket) submodule instead.
@@ -50,6 +51,7 @@ Functional examples are included in the
 | admins | IAM-style members who will be granted roles/storage.objectAdmin on all buckets. | `list(string)` | `[]` | no |
 | autoclass | Optional map of lowercase unprefixed bucket name => boolean, defaults to false. | `map(bool)` | `{}` | no |
 | bucket\_admins | Map of lowercase unprefixed name => comma-delimited IAM-style per-bucket admins. | `map(string)` | `{}` | no |
+| bucket\_notifications | Map of lowercase unprefixed name => list of Pub/Sub notification configs for that bucket. The GCS service account is automatically granted roles/pubsub.publisher on each referenced topic. Supported event types: `OBJECT_FINALIZE`, `OBJECT_METADATA_UPDATE`, `OBJECT_DELETE`, `OBJECT_ARCHIVE`. | <pre>map(list(object({<br>    topic              = string<br>    event_types        = optional(list(string), ["OBJECT_FINALIZE"])<br>    object_name_prefix = optional(string)<br>    payload_format     = optional(string, "JSON_API_V1")<br>    custom_attributes  = optional(map(string), {})<br>  })))</pre> | `{}` | no |
 | bucket\_creators | Map of lowercase unprefixed name => comma-delimited IAM-style per-bucket creators. | `map(string)` | `{}` | no |
 | bucket\_hmac\_key\_admins | Map of lowercase unprefixed name => comma-delimited IAM-style per-bucket HMAC Key admins. | `map(string)` | `{}` | no |
 | bucket\_lifecycle\_rules | Additional lifecycle\_rules for specific buckets. Map of lowercase unprefixed name => list of lifecycle rules to configure. | <pre>map(set(object({<br>    # Object with keys:<br>    # - type - The type of the action of this Lifecycle Rule. Supported values: Delete and SetStorageClass.<br>    # - storage_class - (Required if action type is SetStorageClass) The target Storage Class of objects affected by this Lifecycle Rule.<br>    action = object({<br>      type          = string<br>      storage_class = optional(string)<br>    })<br><br>    # Object with keys:<br>    # - age - (Optional) Minimum age of an object in days to satisfy this condition.<br>    # - send_age_if_zero - (Optional) While set true, num_newer_versions value will be sent in the request even for zero value of the field.<br>    # - created_before - (Optional) Creation date of an object in RFC 3339 (e.g. 2017-06-13) to satisfy this condition.<br>    # - with_state - (Optional) Match to live and/or archived objects. Supported values include: "LIVE", "ARCHIVED", "ANY".<br>    # - matches_storage_class - (Optional) Storage Class of objects to satisfy this condition. Supported values include: MULTI_REGIONAL, REGIONAL, NEARLINE, COLDLINE, STANDARD, DURABLE_REDUCED_AVAILABILITY.<br>    # - matches_prefix - (Optional) One or more matching name prefixes to satisfy this condition.<br>    # - matches_suffix - (Optional) One or more matching name suffixes to satisfy this condition<br>    # - num_newer_versions - (Optional) Relevant only for versioned objects. The number of newer versions of an object to satisfy this condition.<br>    # - custom_time_before - (Optional) A date in the RFC 3339 format YYYY-MM-DD. This condition is satisfied when the customTime metadata for the object is set to an earlier date than the date used in this lifecycle condition.<br>    # - days_since_custom_time - (Optional) Days since the date set in the customTime metadata for the object.<br>    # - days_since_noncurrent_time - (Optional) Relevant only for versioned objects. Number of days elapsed since the noncurrent timestamp of an object.<br>    # - noncurrent_time_before - (Optional) Relevant only for versioned objects. The date in RFC 3339 (e.g. 2017-06-13) when the object became nonconcurrent.<br>    condition = object({<br>      age                        = optional(number)<br>      send_age_if_zero           = optional(bool)<br>      created_before             = optional(string)<br>      with_state                 = optional(string)<br>      matches_storage_class      = optional(string)<br>      matches_prefix             = optional(string)<br>      matches_suffix             = optional(string)<br>      num_newer_versions         = optional(number)<br>      custom_time_before         = optional(string)<br>      days_since_custom_time     = optional(number)<br>      days_since_noncurrent_time = optional(number)<br>      noncurrent_time_before     = optional(string)<br>    })<br>  })))</pre> | `{}` | no |
@@ -96,6 +98,7 @@ Functional examples are included in the
 |------|-------------|
 | apphub\_service\_uri | URI in CAIS style to be used by Apphub. |
 | bucket | Bucket resource (for single use). |
+| notifications | GCS notification resources by key ({bucket\_name}\_{index}). |
 | buckets | Bucket resources as list. |
 | buckets\_map | Bucket resources by name. |
 | hmac\_keys | List of HMAC keys. |
@@ -125,6 +128,7 @@ The following dependencies must be available:
 User or service account credentials with the following roles must be used to provision the resources of this module:
 
 - Storage Admin: `roles/storage.admin`
+- Pub/Sub Admin: `roles/pubsub.admin` (only required when using `bucket_notifications`)
 
 The [Project Factory module][project-factory-module] and the
 [IAM module][iam-module] may be used in combination to provision a
@@ -136,6 +140,7 @@ A project with the following APIs enabled must be used to host the
 resources of this module:
 
 - Google Cloud Storage JSON API: `storage-api.googleapis.com`
+- Cloud Pub/Sub API: `pubsub.googleapis.com` (only required when using `bucket_notifications`)
 
 The [Project Factory module][project-factory-module] can be used to
 provision a project with the necessary APIs enabled.

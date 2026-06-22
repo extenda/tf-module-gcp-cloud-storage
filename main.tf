@@ -294,3 +294,48 @@ resource "google_storage_hmac_key" "hmac_keys" {
   service_account_email = each.key
   state                 = each.value
 }
+
+/******************************************
+  Bucket notifications (Pub/Sub)
+ *****************************************/
+locals {
+  notification_list = flatten([
+    for bucket, notifications in var.bucket_notifications : [
+      for idx, notification in notifications : {
+        bucket             = bucket
+        key                = "${bucket}_${idx}"
+        topic              = notification.topic
+        event_types        = notification.event_types
+        object_name_prefix = notification.object_name_prefix
+        payload_format     = coalesce(notification.payload_format, "JSON_API_V1")
+        custom_attributes  = notification.custom_attributes
+      }
+    ]
+  ])
+  notification_topics = toset([for n in local.notification_list : n.topic])
+}
+
+data "google_storage_project_service_account" "gcs_account" {
+  count   = length(var.bucket_notifications) > 0 ? 1 : 0
+  project = var.project_id
+}
+
+resource "google_pubsub_topic_iam_member" "gcs_publisher" {
+  for_each = length(var.bucket_notifications) > 0 ? local.notification_topics : toset([])
+  topic    = each.value
+  role     = "roles/pubsub.publisher"
+  member   = "serviceAccount:${data.google_storage_project_service_account.gcs_account[0].email_address}"
+}
+
+resource "google_storage_notification" "notifications" {
+  for_each = { for n in local.notification_list : n.key => n }
+
+  bucket             = google_storage_bucket.buckets[each.value.bucket].name
+  topic              = each.value.topic
+  event_types        = each.value.event_types
+  object_name_prefix = each.value.object_name_prefix
+  payload_format     = each.value.payload_format
+  custom_attributes  = each.value.custom_attributes
+
+  depends_on = [google_pubsub_topic_iam_member.gcs_publisher]
+}

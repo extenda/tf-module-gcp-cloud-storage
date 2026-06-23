@@ -74,6 +74,11 @@ output "backend_buckets" {
   value       = google_compute_backend_bucket.buckets
 }
 
+output "notifications" {
+  description = "GCS notification resources by key ({bucket_name}_{index})."
+  value       = google_storage_notification.notifications
+}
+
 output "apphub_service_uri" {
   value = [for bucket in local.buckets_list : {
     service_uri = "//storage.googleapis.com/${bucket.name}"

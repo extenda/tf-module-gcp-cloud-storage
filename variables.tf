@@ -346,6 +346,18 @@ variable "create_backend_buckets" {
   default     = true
 }
 
+variable "bucket_notifications" {
+  description = "Map of lowercase unprefixed name => list of Pub/Sub notification configs for that bucket. The GCS service account is automatically granted roles/pubsub.publisher on each referenced topic."
+  type = map(list(object({
+    topic              = string
+    event_types        = optional(list(string), ["OBJECT_FINALIZE",])
+    object_name_prefix = optional(string)
+    payload_format     = optional(string, "JSON_API_V1")
+    custom_attributes  = optional(map(string), {})
+  })))
+  default = {}
+}
+
 variable "ip_filter" {
   description = "The IP filter configuration for a bucket. Map of lowercase unprefixed name => ip filter config object. See https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/storage_bucket#ip_filter-1"
   type = map(object({
